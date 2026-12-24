@@ -68,12 +68,14 @@ Expected JSON shape (matches the plugin's `CheatSuspicionScore` model):
    python bot.py
    ```
 
-## Standalone Termux tester (no Discord)
+## Offline Termux tester (no Discord, no API)
 
-The repository also contains `mcatak.py`, a terminal-only client. It does not start
-the Discord bot and uses only the Python standard library.
+The `mcatak.py` script generates up to 2,000 synthetic account records locally.
+It does not connect to a Minecraft server, create real accounts, send packets,
+or test live detection. The generated JSON fixture can be used by a future
+local test adapter in the plugin.
 
-Run it in Termux:
+Run in Termux:
 
 ```bash
 pkg update -y
@@ -83,18 +85,9 @@ cd Botdc
 python mcatak.py
 ```
 
-The script asks for the Minecraft server address, a number of test labels (2–20),
-and the URL/token of the server's authenticated HTTP API. It generates labels
-such as `PCS_Test01`; these are not real Minecraft accounts and do not join the
-server automatically.
-
-**API status:** the current PlayerCHEATSstats plugin does not yet include the
-external HTTP endpoint expected by this client:
-`POST /api/v1/alts/test`. Until that bridge is implemented in the plugin, the
-client cannot return real multi-account detection results. It will report a
-missing endpoint rather than inventing a detection result. Use it only with a
-server you own or are authorized to test. Never expose raw IP addresses or use
-account-link confidence as proof of ownership.
+The script writes `mcatak_test_data.json` in the current directory. All names
+and group identifiers are synthetic; they are not evidence that accounts share
+an owner. Use a separate authorized plugin test adapter to test the detector.
 
 ## Discord setup
 
