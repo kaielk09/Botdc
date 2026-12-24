@@ -1,156 +1,92 @@
 #!/usr/bin/env python3
-"""Standalone Termux client for the PlayerCHEATSstats alt-account API.
+"""Offline synthetic-data generator for PlayerCHEATSstats, intended for Termux.
 
-This client does not log Minecraft accounts in or infer ownership from nicknames.
-It sends a test request to an authenticated HTTP bridge provided by the server plugin.
+It creates test fixtures only. It does not connect to Minecraft, create real
+accounts, send packets, or test the plugin's live detector.
 """
 from __future__ import annotations
 
-import getpass
 import json
-import os
-import re
 import sys
-import urllib.error
-import urllib.request
-from urllib.parse import urlsplit
+from datetime import datetime, timezone
+from pathlib import Path
 
-
-API_PATH = "/api/v1/alts/test"
 MIN_ACCOUNTS = 2
-MAX_ACCOUNTS = 20
+MAX_ACCOUNTS = 2000
+OUTPUT = Path("mcatak_test_data.json")
 
 
 def ask_count() -> int:
     while True:
-        raw = input(f"Liczba kont testowych ({MIN_ACCOUNTS}-{MAX_ACCOUNTS}): ").strip()
         try:
-            value = int(raw)
+            count = int(input(f"Liczba symulowanych kont ({MIN_ACCOUNTS}-{MAX_ACCOUNTS}): ").strip())
         except ValueError:
-            print("Wpisz liczbę.")
+            print("Wpisz poprawną liczbę.")
             continue
-        if MIN_ACCOUNTS <= value <= MAX_ACCOUNTS:
-            return value
-        print(f"Dozwolony zakres: {MIN_ACCOUNTS}-{MAX_ACCOUNTS}.")
-
-
-def valid_mc_address(value: str) -> bool:
-    if not value or len(value) > 253 or any(ch.isspace() for ch in value):
-        return False
-    if "://" in value or any(ch in value for ch in "/?#@"):
-        return False
-    host = value
-    if value.count(":") == 1:
-        host, port = value.rsplit(":", 1)
-        if not port.isdigit() or not 1 <= int(port) <= 65535:
-            return False
-    elif value.count(":") > 1:
-        return False
-    return bool(host) and bool(re.fullmatch(r"[A-Za-z0-9.-]+", host))
-
-
-def valid_api_url(value: str) -> bool:
-    try:
-        parsed = urlsplit(value)
-        return (
-            parsed.scheme in ("https", "http")
-            and bool(parsed.hostname)
-            and parsed.username is None
-            and parsed.password is None
-            and not parsed.query
-            and not parsed.fragment
-        )
-    except ValueError:
-        return False
-
-
-def request_api(api_url: str, token: str, server: str, names: list[str]) -> dict:
-    endpoint = api_url.rstrip("/") + API_PATH
-    payload = {
-        "mode": "live_lookup",
-        "minecraft_server": server,
-        "accounts": [{"name": name} for name in names],
-    }
-    request = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "Authorization": f"Bearer {token}",
-            "User-Agent": "PlayerCHEATSstats-Termux-CLI/1.0",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=12) as response:
-        raw = response.read(1024 * 1024)
-        return json.loads(raw.decode("utf-8"))
+        if MIN_ACCOUNTS <= count <= MAX_ACCOUNTS:
+            return count
+        print(f"Podaj liczbę od {MIN_ACCOUNTS} do {MAX_ACCOUNTS}.")
 
 
 def main() -> int:
-    print("=" * 54)
-    print(" PlayerCHEATSstats | TEST POWIĄZANYCH KONT")
-    print(" Tryb terminalowy — bez Discorda")
-    print("=" * 54)
-    print("Używaj wyłącznie na serwerze, którego jesteś właścicielem")
-    print("lub masz zgodę administratora. Nicki są etykietami testowymi.\n")
-
-    server = input("Adres serwera Minecraft (np. mc.example.net:25565): ").strip()
-    if not valid_mc_address(server):
-        print("[BŁĄD] Niepoprawny adres serwera.")
-        return 2
+    print("=" * 58)
+    print(" PlayerCHEATSstats | MCATAK — SYMULATOR OFFLINE")
+    print(" Termux / bez Discorda / bez API / bez połączeń sieciowych")
+    print("=" * 58)
+    print("\nTo jest test generatora danych, nie prawdziwych kont Minecraft.")
+    print("Skrypt nie łączy się z serwerem i nie wysyła żadnego ruchu.\n")
 
     count = ask_count()
-    names = [f"PCS_Test{i:02d}" for i in range(1, count + 1)]
+    label = input("Nazwa testu [PCS-local-test]: ").strip() or "PCS-local-test"
 
-    print("\nWygenerowane etykiety testowe:")
-    for name in names:
-        print(f"  • {name}")
+    # One synthetic group: useful for checking fixture import and scaling.
+    # This marker is artificial and is never derived from a real IP address.
+    generated_at = datetime.now(timezone.utc).isoformat()
+    accounts = [
+        {
+            "name": f"PCS_Test{i:04d}",
+            "synthetic": True,
+            "fixture_group": "SIMULATED_SHARED_GROUP",
+            "first_seen": generated_at,
+            "last_seen": generated_at,
+        }
+        for i in range(1, count + 1)
+    ]
 
-    api_url = os.getenv("PCS_API_URL", "").strip()
-    if not api_url:
-        api_url = input(
-            "\nAdres HTTP API pluginu (np. https://twoja-domena.example): "
-        ).strip()
-    if not valid_api_url(api_url):
-        print("[BŁĄD] Podaj poprawny adres API HTTP/HTTPS.")
-        return 2
+    payload = {
+        "format": "playercheatsstats-alt-test-fixture-v1",
+        "test_name": label[:80],
+        "mode": "offline_simulation",
+        "generated_at": generated_at,
+        "account_count": count,
+        "expected_synthetic_groups": 1,
+        "warning": (
+            "Synthetic fixture only. Not real Minecraft accounts, not real "
+            "network identifiers, and not proof of account ownership."
+        ),
+        "accounts": accounts,
+    }
 
-    token = os.getenv("PCS_API_TOKEN", "").strip()
-    if not token:
-        token = getpass.getpass("Token API (nie będzie wyświetlany): ").strip()
-    if not token:
-        print("[BŁĄD] Brak tokenu API.")
-        return 2
-
-    print("\n[API] Wysyłanie zapytania...")
     try:
-        result = request_api(api_url, token, server, names)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            print("[BRAK API] Plugin nie udostępnia jeszcze endpointu /api/v1/alts/test.")
-            print("Ten klient jest gotowy, ale most HTTP trzeba najpierw dodać do pluginu.")
-        elif exc.code in (401, 403):
-            print("[ODMOWA] Token API jest nieprawidłowy albo nie ma uprawnień.")
-        else:
-            print(f"[HTTP {exc.code}] API odrzuciło zapytanie.")
-        return 1
-    except (urllib.error.URLError, TimeoutError) as exc:
-        print(f"[BŁĄD POŁĄCZENIA] {exc}")
-        return 1
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        print("[BŁĄD] API zwróciło niepoprawny JSON.")
-        return 1
-    except Exception as exc:
-        print(f"[BŁĄD] {type(exc).__name__}: {exc}")
+        OUTPUT.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        print(f"Nie można zapisać pliku: {exc}")
         return 1
 
-    print("\n" + "=" * 54)
-    print("ODPOWIEDŹ API")
-    print("=" * 54)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    print("\nUwaga: powiązanie kont jest sygnałem do sprawdzenia, nie dowodem")
-    print("wspólnego właściciela. Nie używaj wyniku do automatycznych kar.")
+    print("\n[OK] Utworzono dane testowe.")
+    print(f"Liczba rekordów: {count}")
+    print("Oczekiwane grupy syntetyczne: 1")
+    print(f"Plik: {OUTPUT.resolve()}")
+    print("\nPrzykładowe nicki:")
+    for account in accounts[:10]:
+        print(f"  {account['name']}")
+    if count > 10:
+        print(f"  ... oraz {count - 10} kolejnych")
+
+    print("\n[INFO] To sprawdza generowanie i skalę danych.")
+    print("Nie sprawdza wykrywania przez działający plugin.")
+    print("Do testu detektora potrzebny będzie osobny, lokalny adapter")
+    print("testowy w pluginie, który przyjmie te syntetyczne rekordy.")
     return 0
 
 
