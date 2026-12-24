@@ -68,6 +68,34 @@ Expected JSON shape (matches the plugin's `CheatSuspicionScore` model):
    python bot.py
    ```
 
+## Standalone Termux tester (no Discord)
+
+The repository also contains `mcatak.py`, a terminal-only client. It does not start
+the Discord bot and uses only the Python standard library.
+
+Run it in Termux:
+
+```bash
+pkg update -y
+pkg install python git -y
+git clone https://github.com/kaielk09/Botdc.git
+cd Botdc
+python mcatak.py
+```
+
+The script asks for the Minecraft server address, a number of test labels (2–20),
+and the URL/token of the server's authenticated HTTP API. It generates labels
+such as `PCS_Test01`; these are not real Minecraft accounts and do not join the
+server automatically.
+
+**API status:** the current PlayerCHEATSstats plugin does not yet include the
+external HTTP endpoint expected by this client:
+`POST /api/v1/alts/test`. Until that bridge is implemented in the plugin, the
+client cannot return real multi-account detection results. It will report a
+missing endpoint rather than inventing a detection result. Use it only with a
+server you own or are authorized to test. Never expose raw IP addresses or use
+account-link confidence as proof of ownership.
+
 ## Discord setup
 
 Create an application in the Discord Developer Portal, add a Bot user, and invite it with the `bot` and `applications.commands` scopes. Grant it View Channels, Send Messages, and Embed Links. Keep the bot token private.
