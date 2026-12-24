@@ -211,7 +211,7 @@ class PlayerSelect(discord.ui.Select):
 
 class StatsPanel(discord.ui.View):
     def __init__(self, names: list[str]):
-        super().__init__(timeout=None)
+        super().__init__(timeout=900)
         self.add_item(PlayerSelect(names))
 
 
